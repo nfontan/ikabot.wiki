@@ -1,0 +1,329 @@
+# CLI task reference
+
+The settings each task accepts when it is started from the command line. See [Command-line tasks](Command-Line-Tasks) for how to start them.
+
+Settings without a default are required. City ids can be listed with `ikabot --cities` (see [Finding your city ids](Command-Line-Tasks#finding-your-city-ids)). The examples use bash quoting; on Windows PowerShell put the config in a file and use `--config=@file.json`.
+
+| Task | Menu entry | Needs a config |
+|---|---|---|
+| [`alertAttacks`](#alertattacks) | Alerts / Notifications > Alert attacks | no |
+| [`alertLowWine`](#alertlowwine) | Alerts / Notifications > Alert wine running out | yes |
+| [`activateShrine`](#activateshrine) | Activate Shrine | yes |
+| [`autoPirate`](#autopirate) | Auto-Pirate | yes |
+| [`consolidateResources`](#consolidateresources) | Consolidate resources | yes |
+| [`dumpWorld`](#dumpworld) | Dump / Monitor world > Dump & Search world | no |
+| [`donationBot`](#donationbot) | Donate > Donate automatically | yes |
+| [`loginDaily`](#logindaily) | Login daily | yes |
+| [`research`](#research) | Research > Conduct experiment / Conduct automatically | no |
+| [`searchForIslandSpaces`](#searchforislandspaces) | Dump / Monitor world > Monitor islands | yes |
+| [`sendResources`](#sendresources) | Send resources | yes |
+| [`tavernManager`](#tavernmanager) | Set Workers > Tavern > Equilibrium mode | yes |
+| [`webServer`](#webserver) | Ikabot Web Server | no |
+
+The other tasks are being adapted. Until then they can be started with the config saved from **Manage running tasks**, but they do not check it before starting.
+
+---
+
+## alertAttacks
+
+Checks for incoming attacks and sends an alert to Telegram/Discord for each new one. From Telegram, answering `<pid>:1` to the alert puts the account in vacation mode.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `minutes` | number | `20` | How often to check, in minutes. At least `3`. |
+
+Needs a Telegram or Discord bot set up (Options / Settings > Notifications).
+
+```bash
+ikabot --task=alertAttacks
+ikabot --task=alertAttacks --config='{"minutes": 10}'
+```
+
+Status in Manage running tasks: `Every 20 min, last check 14:32`, or `Every 20 min, check failed at 14:32`.
+
+## alertLowWine
+
+Alerts when a city with a tavern will run out of wine in less than the given hours, and can send wine to it from the wine-producing city with the most wine. Checks every 60 minutes.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `hours` | number | — | Alert when the wine lasts less than this many hours. At least `1`. |
+| `auto_transfer` | yes/no | `false` | Send wine automatically to the city that is running out. Accepts `true`/`false` or `"y"`/`"n"`. |
+| `transfer_amount` | number | `0` | Wine to send each time. At least `1` when `auto_transfer` is on. |
+
+Needs a Telegram or Discord bot set up.
+
+```bash
+ikabot --task=alertLowWine --config='{"hours": 6}'
+ikabot --task=alertLowWine --config='{"hours": 6, "auto_transfer": true, "transfer_amount": 5000}'
+```
+
+Status: `Every 60 min, last check 14:32`.
+
+## activateShrine
+
+Activates gods at the Shrine of Olympus. Each god costs 100 favor; when there is not enough favor, the task waits and tries again every 3 hours.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `godids` | list of numbers | — | The gods to activate: `1` Pan (wood), `2` Dionysus (wine), `3` Tyche (marble), `4` Plutus (gold), `5` Theia (crystal), `6` Hephaestus (sulfur). |
+| `mode` | number | — | `1` activate them a number of times in a row, `2` activate them again every 72 hours, `3` both: a number of times in a row, then every 72 hours. |
+| `times` | number | `0` | How many times in a row, from `1` to `10`. Not used in mode `2`. |
+
+One of your cities must have the Shrine of Olympus.
+
+```bash
+# Dionysus and Plutus, once
+ikabot --task=activateShrine --config='{"godids": [2, 4], "mode": 1, "times": 1}'
+# Pan, every 72 hours
+ikabot --task=activateShrine --config='{"godids": [1], "mode": 2}'
+```
+
+Status: `Activated Dionysus, Plutus @2026-10-31_14-32-05, current favor: 340`, or `Not enough favor @..., re-trying in 3h.`
+
+## autoPirate
+
+Does pirate missions from the pirate fortress, one after the other, and solves the captcha of each one.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `pirateCount` | number | — | How many missions to do. At least `1`. |
+| `pirateMissionChoice` | number | — | The mission, when there is no schedule: `1` 2m 30s, `2` 7m 30s, `3` 15m, `4` 30m, `5` 1h, `6` 2h, `7` 4h, `8` 8h, `9` 16h. |
+| `pirateSchedule` | yes/no | `false` | Do a different mission by day and by night. Accepts `true`/`false` or `"y"`/`"n"`. |
+| `pirateMissionDayChoice` | number | — | The mission at daytime, `1` to `9`. Required with a schedule. |
+| `pirateMissionNightChoice` | number | — | The mission at night, `1` to `9`. Required with a schedule. |
+| `dayStart`, `dayEnd` | hour | `10`, `18` | Daytime hours, from `0` to `23`. Only used with a schedule. |
+| `nightStart`, `nightEnd` | hour | `19`, `9` | Night hours, from `0` to `23`. Outside both ranges the task waits. Only used with a schedule: without one, the task runs at any hour. |
+| `autoConvert` | yes/no | `false` | Convert capture points to crew strength after each mission. |
+| `convertPerMission` | number or `"all"` | `0` | Capture points to convert each time. |
+| `maxRandomWaitingTime` | number | `0` | Up to this many extra random seconds between missions. |
+
+One of your cities must have a pirate fortress able to do the chosen missions (the hardest one, with a schedule). Missions are shared by the whole account, so only one `autoPirate` can run per account:
+
+```bash
+ikabot --task=autoPirate --config='{"pirateCount": 1, "pirateMissionChoice": 1}'
+# {"status": "error", "error": "autoPirate is already running for this account (pid 20840)", "task": "autoPirate"}
+```
+
+A mission started by hand in the game does not block the task: it waits for it to end and then starts its own.
+
+```bash
+# 50 missions of 7m 30s, converting all points, with up to 60 random seconds between missions
+ikabot --task=autoPirate --config='{"pirateCount": 50, "pirateMissionChoice": 2, "autoConvert": true, "convertPerMission": "all", "maxRandomWaitingTime": 60}'
+# 15m missions from 10 to 18, 1h missions from 19 to 9
+ikabot --task=autoPirate --config='{"pirateCount": 100, "pirateSchedule": true, "pirateMissionDayChoice": 3, "pirateMissionNightChoice": 5}'
+```
+
+Status: `Pirating for 50 more runs`, `Resolving captcha 1/20`, or `Outside of scheduled hours, waiting for the next range`.
+
+## consolidateResources
+
+Every few hours, sends the resources above a limit from the source cities to a destination city.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `sourceCityIds` | list of city ids | — | The cities to send resources from. Must be your cities. The destination is removed from this list. |
+| `destinationCityId` | city id | — | The city that receives the resources. Must be one of your cities. |
+| `limits` | list of 5 numbers | — | How much wood, wine, marble, crystal and sulfur to keep in each source city. `-1` keeps all of that resource (nothing is sent). |
+| `intervalInHours` | number | `1` | Hours between shipments. At least `1`. |
+| `shipType` | number | `1` | `1` trade ships, `2` freighters, `3` both. |
+
+If a city id is not yours, the error lists your cities with their ids:
+`destinationCityId 1 is not one of your cities. Your cities: 1111 (Alpha), 2222 (Beta), ...`
+
+```bash
+# keep 100,000 wood and 50,000 marble in each source city, send everything above, every 2 hours
+ikabot --task=consolidateResources --config='{"sourceCityIds": [1111, 2222], "destinationCityId": 3333, "limits": [100000, -1, 50000, -1, -1], "intervalInHours": 2}'
+```
+
+Status: `Sent 120,000 resources from Alpha, Beta -> Gamma | Total sent: 480,000 | Next shipment at ...`
+
+## donationBot
+
+Donates wood to the island's forest (sawmill) and/or trade good every few minutes.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `cities_dict` | object | — | What to donate in each city, by city id. The key `"all"` applies to every one of your cities; a city id next to it overrides it. Each value is `{"donation_type": ..., "percentage": ...}`. |
+| `waiting_time` | number | `1440` | Minutes between donations. At least `1`. |
+| `donate_method` | number | `1` | How `percentage` is read: `1` keep this percentage of the storage full and donate the rest, `2` donate this percentage of the wood produced since the last donation, `3` donate this amount of wood. |
+
+Inside `cities_dict`:
+
+| Setting | Values |
+|---|---|
+| `donation_type` | `"resource"` (or `"wood"`, `"forest"`, `"f"`), `"tradegood"` (or `"luxury"`, `"t"`), `"both"` (or `"b"`), `"none"` (or `"n"`). |
+| `percentage` | Defaults to `80`, `50` or `10000` for methods `1`, `2` and `3`. Up to `100` for methods `1` and `2`. `100` with method `1`, or `0` with methods `2` and `3`, turns the donation off for that city, as in the menu. |
+
+The city ids must be yours; the error lists your cities with their ids.
+
+```bash
+# every city donates to the forest what goes above 80% of the storage, once a day
+ikabot --task=donationBot --config='{"cities_dict": {"all": {"donation_type": "resource"}}}'
+# 5,000 wood every 6 hours, to both buildings, except city 2222
+ikabot --task=donationBot --config='{"cities_dict": {"all": {"donation_type": "both", "percentage": 5000}, "2222": {"donation_type": "none"}}, "donate_method": 3, "waiting_time": 360}'
+```
+
+Status: `Every 1440 min, last check 14:32 | Total donated: 25000`, and `Donated: 5000 | Total: 25000 @...` right after a donation.
+
+## dumpWorld
+
+Saves the world map to a file, to search it later from the menu (**Dump / Monitor world > Dump & Search world > Load existing dump**). The dump contains account-identifying information.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `shallow` | yes/no | `false` | Only the map data: done in seconds, but the dump cannot be searched by player name. A full dump visits every island and takes hours. |
+| `waiting_time` | number | `1.5` | Seconds between two island requests, from `0` to `10` (the menu asks for milliseconds). |
+| `coords` | `[x, y]` or `"x:y"` | whole map | Only dump the islands around this point. Not with `shallow`. |
+| `radius` | number | `15` | Max distance from `coords`, from `0` to `200`. Only with `coords`. |
+| `non_empty_islands` | yes/no | `false` | Only dump islands with at least one town. Not with `shallow`. |
+
+The file is saved in `~/ikabot_world_dumps/s<world>-<lang>/` (`C:\Users\<user>\ikabot_world_dumps\...` on Windows), named after the date: `2026-11-10_11-16-07_shallow.json.gz`, or `..._partial.json.gz` for a part of the map.
+
+```bash
+# the map only, in seconds
+ikabot --task=dumpWorld --config='{"shallow": true}'
+# every island within 3 of 39:96, with its towns
+ikabot --task=dumpWorld --config='{"coords": "39:96", "radius": 3}'
+# the whole world, with towns and players (hours)
+ikabot --task=dumpWorld
+```
+
+Status while it runs: `Getting island id: 4415, x: 41, y: 99 43.8%, total: 46.6%`, updated every 30 seconds. At the end, the status shows `Dumped to <file> in 66s` and the same path is sent to Telegram/Discord. The task then ends.
+
+## loginDaily
+
+Logs in every day: collects the daily login bonus, watches the cinetheatre videos, does the daily favour tasks and collects the ambrosia fountain in the capital. It never sleeps more than 12 hours, so the login streak is not lost.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `wine_city` | city id | — | The city that gets the daily bonus wine. The favour tasks are done from it. |
+| `wood_city` | city id | none | The city where the cinetheatre wood bonus video is watched. Leave it out to skip it. |
+| `luxury_city` | city id | none | The city where the cinetheatre luxury good bonus video is watched. Leave it out to skip it. The favour video is watched in this city, or in `wood_city`. |
+| `favour_tasks` | list or `"all"` | `[]` | The daily favour tasks to do and collect: `resource` (collect the favour of resource tasks), `look` (look at the highscore, the shop and the inventory), `online` (stay online for 30 minutes), `complete` (complete 2/all tasks). |
+| `collect_ambrosia` | yes/no | `false` | Watch the "Divine Imagination" ambrosia video. |
+
+The cities must be yours (`ikabot --cities` lists them). When the favour is full, the task sends one Telegram/Discord message and skips the favour tasks.
+
+```bash
+# only the daily bonus
+ikabot --task=loginDaily --config='{"wine_city": 1111}'
+# everything
+ikabot --task=loginDaily --config='{"wine_city": 1111, "wood_city": 2222, "luxury_city": 3333, "favour_tasks": "all", "collect_ambrosia": true}'
+```
+
+Status: `Last activity @2026-11-10_09-55-12, next activity @2026-11-10_21-55-12`, or `Waiting 55s to watch video for wood bonus` while a video plays.
+
+## research
+
+Conducts experiments in the academy: each one costs 300,000 crystal and gives research points, and a city can do one every 4 hours. The menu's **Study** option is not a task.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `cities_ids` | list of city ids | all your cities with an academy | The cities whose academy does the experiments. |
+| `qty` | number | none | How many experiments to do, in the only city of `cities_ids`, one every 4 hours. The task stops earlier when the city runs out of crystal and sends a Telegram/Discord message. Leave it out to keep doing experiments in every city, waiting when a city has less than 300,000 crystal. |
+
+The cities must be yours and have an academy. With `qty`, the city must have the crystal for at least one experiment:
+`not enough crystal in Alpha for an experiment: 250.000 of 300.000`
+
+```bash
+# every 4 hours in every city with an academy, without end
+ikabot --task=research
+# 3 experiments in city 1111
+ikabot --task=research --config='{"cities_ids": [1111], "qty": 3}'
+```
+
+Status: `Done: Alpha | No crystal: Beta (120.000) @2026-11-10_14-32-05`, or `Experiment done in Alpha @..., left = 2 time (s)` with `qty`.
+
+## searchForIslandSpaces
+
+Watches islands and sends a Telegram/Discord message when a city appears or disappears on them, and optionally when a fight starts or stops in a city. The first search only records how the islands are; messages are sent from the second search on, when something changed.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `time` | number | — | Minutes between two searches. At least `3`. |
+| `islandList` | list | all islands with one of your cities | Island ids or `"X:Y"` coordinates. |
+| `fights` | yes/no | `false` | Also report fights. Accepts `true`/`false` or `"y"`/`"n"`. |
+
+Needs a Telegram or Discord bot set up.
+
+```bash
+# all your islands, every 30 minutes
+ikabot --task=searchForIslandSpaces --config='{"time": 30}'
+# two islands by coordinates, every 3 minutes, with fights
+ikabot --task=searchForIslandSpaces --config='{"time": 3, "islandList": ["50:60", "51:62"], "fights": true}'
+```
+
+Status: `Checked islands [50:60,51:62] @ 14-32-05`.
+
+## sendResources
+
+Sends resources from your cities to other cities, yours or another player's. When there are not enough ships, it waits for them and sends the rest in several trips. The task ends when everything has been sent.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `routes` | list | — | The shipments, in order. Each one is `{"from": ..., "to": ..., "resources": ...}`, see below. |
+| `useFreighters` | yes/no | `false` | Use freighters instead of trade ships. |
+
+Inside each route:
+
+| Setting | Values |
+|---|---|
+| `from` | The id of one of your cities. |
+| `to` | The id of the city that receives the resources. |
+| `resources` | 5 amounts in the order wood, wine, marble, crystal, sulfur (`[5000, 0, 2000, 0, 0]`), or an object with the ones to send (`{"wood": 5000, "marble": 2000}`). |
+| `island` | Only when `to` is another player's city: the id of its island, or its `"X:Y"` coordinates. The task checks that the city is on that island. |
+
+Like the menu, a city can only send what it has: the amounts of all the routes from the same city are added up and checked against its warehouse.
+`Alpha has 10.000 wood, the routes send 12.000`
+
+```bash
+# 5,000 wood and 2,000 marble between two of your cities
+ikabot --task=sendResources --config='{"routes": [{"from": 1111, "to": 2222, "resources": {"wood": 5000, "marble": 2000}}]}'
+# wine to another player's city on the island at 50:60, with freighters
+ikabot --task=sendResources --config='{"useFreighters": true, "routes": [{"from": 1111, "to": 9000, "island": "50:60", "resources": {"wine": 3000}}]}'
+```
+
+Status: ` Sending 5000W, 0V, 2000M, 0C, 0S | Alpha ---> Beta `.
+
+## tavernManager
+
+The tavern's equilibrium mode: while a city is growing, it serves the most wine; when the population is full, it lowers the wine to the least that keeps the satisfaction above +5. The menu's other mode (setting a fixed level) is not a task.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `run_hours` | number | — | Hours between checks, from `1` to `24`. `0` checks once and stops. |
+| `cities_ids` | list of city ids | all your cities | The cities to check. Must be your cities. |
+| `notification_mode` | number | `2` | Telegram/Discord messages: `1` every change and every error, `2` only errors, `3` none. |
+
+The first check runs right away. Between cities the task waits a few seconds, so as not to send all the requests at once.
+
+```bash
+# all cities, every 2 hours
+ikabot --task=tavernManager --config='{"run_hours": 2}'
+# check once and report the changes
+ikabot --task=tavernManager --config='{"run_hours": 0, "notification_mode": 1}'
+```
+
+Status: `Every 2h, last check 14:32`.
+
+## webServer
+
+Starts the Ikabot web server, to play through Ikabot's session from a browser.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `port` | number | see below | The port to listen on, from `1` to `65535`. |
+| `local_network_ip` | text | detected | The local network address shown in the status, for opening the server from another device. |
+
+Without a `port`, the server uses `IKABOT_WEB_PORT` when it holds a free port, otherwise a port derived from the account (between 43000 and 44999, the same one the menu uses). `IKABOT_WEB_PORT=ask` cannot ask from a task, so it also uses the derived port.
+
+The task needs `flask`, and the port must be free.
+
+```bash
+ikabot --task=webServer
+ikabot --task=webServer --config='{"port": 8080}'
+# {"status": "error", "error": "port 8080 is already in use", "task": "webServer"}
+```
+
+Status: `running on http://127.0.0.1:43280 and http://192.168.0.10:43280`.
