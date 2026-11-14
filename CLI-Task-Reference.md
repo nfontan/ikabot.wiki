@@ -8,16 +8,20 @@ Settings without a default are required. City ids can be listed with `ikabot --c
 |---|---|---|
 | [`alertAttacks`](#alertattacks) | Alerts / Notifications > Alert attacks | no |
 | [`alertLowWine`](#alertlowwine) | Alerts / Notifications > Alert wine running out | yes |
+| [`activateMiracle`](#activatemiracle) | Activate miracle | yes |
 | [`activateShrine`](#activateshrine) | Activate Shrine | yes |
 | [`autoPirate`](#autopirate) | Auto-Pirate | yes |
 | [`consolidateResources`](#consolidateresources) | Consolidate resources | yes |
+| [`distributeResources`](#distributeresources) | Distribute resources | yes |
 | [`dumpWorld`](#dumpworld) | Dump / Monitor world > Dump & Search world | no |
 | [`donationBot`](#donationbot) | Donate > Donate automatically | yes |
 | [`loginDaily`](#logindaily) | Login daily | yes |
 | [`research`](#research) | Research > Conduct experiment / Conduct automatically | no |
+| [`resourceTransportManager`](#resourcetransportmanager) | Not in the main menu: Options / Settings > Load custom ikabot module, with its file | yes |
 | [`searchForIslandSpaces`](#searchforislandspaces) | Dump / Monitor world > Monitor islands | yes |
 | [`sendResources`](#sendresources) | Send resources | yes |
 | [`tavernManager`](#tavernmanager) | Set Workers > Tavern > Equilibrium mode | yes |
+| [`UpgradeUnits`](#upgradeunits) | Military actions > Upgrade Army | yes |
 | [`webServer`](#webserver) | Ikabot Web Server | no |
 
 The other tasks are being adapted. Until then they can be started with the config saved from **Manage running tasks**, but they do not check it before starting.
@@ -59,6 +63,27 @@ ikabot --task=alertLowWine --config='{"hours": 6, "auto_transfer": true, "transf
 ```
 
 Status: `Every 60 min, last check 14:32`.
+
+## activateMiracle
+
+Activates the miracle of an island where one of your cities has a temple, again and again: each time it waits until the miracle can be activated. When you have temples on several islands with the same miracle, the task uses the one with the highest level, and checks the levels again before each activation.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `wonder` | number or name | — | The miracle, by its god: `1` or `"hephaistos"`, `2` `"hades"`, `3` `"demeter"`, `4` `"athene"`, `5` `"hermes"`, `6` `"ares"`, `7` `"poseidon"`, `8` `"colossus"`. These numbers are the same in every world and language; they are not the numbers of the menu's list. |
+| `iterations` | number | `1` | How many times to activate it. For "always", use a large number such as `100`. |
+
+One of your cities with a temple must be on an island with that miracle:
+`none of your cities with a temple is on an island with the ares wonder. Your wonders: hermes = Temple of Hermes (level 3), athene = Temple of Athene (level 2)`
+
+```bash
+# Hermes, once
+ikabot --task=activateMiracle --config='{"wonder": "hermes"}'
+# Athene, every time it is available
+ikabot --task=activateMiracle --config='{"wonder": 4, "iterations": 100}'
+```
+
+Status: `Miracle Temple of Athene is activated. Available at: 2026-11-15_11-36-37` while it waits, `Activated Temple of Athene (level 2, Alpha) @..., iterations left: 99` after each activation.
 
 ## activateShrine
 
@@ -166,6 +191,35 @@ ikabot --task=donationBot --config='{"cities_dict": {"all": {"donation_type": "b
 
 Status: `Every 1440 min, last check 14:32 | Total donated: 25000`, and `Donated: 5000 | Total: 25000 @...` right after a donation.
 
+## distributeResources
+
+Spreads a resource among your cities. The task works out the shipments when it starts, with the amounts of that moment, sends them and ends.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `resource` | text | — | `wood`, `wine`, `marble`, `crystal` or `sulfur`. |
+| `mode` | text | `"even"` | `"even"`: the same amount in every city (a city whose warehouse is too small gets what fits). `"producers"`: from the cities that produce the resource to the ones that do not, all they have; with wine, the producers keep one hour of their consumption. Not for wood, which every city produces. |
+| `cities_ids` | list of city ids | all your cities | The cities taking part. At least 2. |
+| `useFreighters` | yes/no | `false` | Send with freighters instead of trade ships. |
+
+With `"producers"`, at least one of the cities must produce the resource and at least one must not. When there is nothing to send, the task does not start:
+`there is nothing to distribute: the cities already have about the same marble, or their ports are blockaded`
+
+Resources already on their way are not counted: wait for the ships to arrive before distributing again.
+
+A config saved by an older version of the menu holds the shipments worked out back then, so it is not started again: save it again from a running task, or write `resource`, `mode` and `cities_ids`.
+
+```bash
+# marble, the same amount in every city
+ikabot --task=distributeResources --config='{"resource": "marble"}'
+# wine from the cities that produce it to the others, with freighters
+ikabot --task=distributeResources --config='{"resource": "wine", "mode": "producers", "useFreighters": true}'
+# crystal between two cities
+ikabot --task=distributeResources --config='{"resource": "crystal", "cities_ids": [1111, 2222]}'
+```
+
+Status: `Sending 0W, 0V, 271M, 0C, 0S | Beta ---> Alpha` while it sends, `Distributed marble in 1 shipments @2026-11-14_13-05-41` at the end.
+
 ## dumpWorld
 
 Saves the world map to a file, to search it later from the menu (**Dump / Monitor world > Dump & Search world > Load existing dump**). The dump contains account-identifying information.
@@ -234,6 +288,55 @@ ikabot --task=research --config='{"cities_ids": [1111], "qty": 3}'
 ```
 
 Status: `Done: Alpha | No crystal: Beta (120.000) @2026-11-10_14-32-05`, or `Experiment done in Alpha @..., left = 2 time (s)` with `qty`.
+
+## resourceTransportManager
+
+Sends resources once or every few hours, in one of two modes:
+
+- `"consolidate"`: from several of your cities to one city, yours or another player's.
+- `"distribute"`: from one of your cities to several of your cities.
+
+It is not in the main menu. From the menu it runs as a custom module (Options / Settings > Load custom ikabot module, with the path of `ikabot/function/resourceTransportManager.py`). A task started that way is listed as `lcm_resourceTransportManager`; to relaunch its saved config from the command line, use `--task=resourceTransportManager`.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `mode` | text | — | `"consolidate"` or `"distribute"`. |
+| `resource_config` | list of 5 amounts, or an object | — | Amounts of wood, wine, marble, crystal and sulfur (`[5000, 0, 0, 0, 0]`), or only the ones you use (`{"wood": 5000}`). What they mean depends on `send_mode`, see below. |
+| `interval_hours` | number | `0` | `0` sends once and the task ends. Otherwise, hours between rounds. |
+| `useFreighters` | yes/no | `false` | Send with freighters instead of trade ships. |
+| `notify` | text | `"none"` | Telegram/Discord messages: `"none"`, `"start"` (when each round starts) or `"all"` (also every shipment). Other than `"none"` needs Telegram or Discord set up. |
+
+With `"consolidate"`:
+
+| Setting | Type | Values |
+|---|---|---|
+| `origin_cities` | list of city ids | The cities that send. Must be your cities. The destination is removed from this list. |
+| `destination_city` | city id | The city that receives the resources. |
+| `island` | island id or `"X:Y"` | Only when `destination_city` is another player's city: its island. The task checks that the city is on it. |
+| `send_mode` | text | `"keep"`: each origin keeps the amount in `resource_config` and sends the rest; `0` sends all of it and `null` leaves that resource alone. `"send"`: each origin sends exactly that amount. |
+
+With `"distribute"`:
+
+| Setting | Type | Values |
+|---|---|---|
+| `origin_city` | city id | The city that sends. Must be one of your cities. |
+| `destination_cities` | list of city ids | The cities that receive. Must be your cities, other than `origin_city`. Each one gets the amounts in `resource_config`. |
+
+Fields that take several cities are lists, even with only one city: `"origin_cities": [1111]`, while `"destination_city": 3333` is a single id.
+
+The task does not start when the config sends nothing:
+`resource_config sends nothing`
+
+```bash
+# once: keep 100,000 wood in each origin and send the rest to Gamma
+ikabot --task=resourceTransportManager --config='{"mode": "consolidate", "origin_cities": [1111, 2222], "destination_city": 3333, "send_mode": "keep", "resource_config": {"wood": 100000}}'
+# every 6 hours: send exactly 5,000 wine to another player's city on the island at 50:60
+ikabot --task=resourceTransportManager --config='{"mode": "consolidate", "origin_cities": [1111], "destination_city": 9000, "island": "50:60", "send_mode": "send", "resource_config": {"wine": 5000}, "interval_hours": 6}'
+# once: 2,000 marble from Alpha to Beta and to Gamma
+ikabot --task=resourceTransportManager --config='{"mode": "distribute", "origin_city": 1111, "destination_cities": [2222, 3333], "resource_config": {"marble": 2000}}'
+```
+
+Status: ` Sending 0W, 0V, 2000M, 0C, 0S | Alpha ---> Beta ` while it sends, and at the end of a one-time run `One-time shipment completed: Alpha, Beta -> Gamma` (consolidate) or `One-time distribution completed: Alpha -> Beta, Gamma` (distribute). When the game does not take a shipment yet (for example while another transport is still loading), the task waits for the closest fleet to arrive and tries again; the status keeps showing `Sending ...` meanwhile.
 
 ## searchForIslandSpaces
 
@@ -306,6 +409,32 @@ ikabot --task=tavernManager --config='{"run_hours": 0, "notification_mode": 1}'
 ```
 
 Status: `Every 2h, last check 14:32`.
+
+## UpgradeUnits
+
+Upgrades the attack or the armour of troops and ships in the workshop, up to the level you choose, one level at a time. Before each level the task reads the current one from the game, so a relaunched task goes on where it was. The workshop does one upgrade at a time; each city runs on its own.
+
+| Setting | Type | Default | Values |
+|---|---|---|---|
+| `jobs` | list | — | One entry per city: `{"city_id": ..., "upgrades": [...]}`. |
+| `jobs[].upgrades` | list | — | `{"unitId": ..., "upgradeType": "offensive" or "defensive", "target": level}`, done in this order. |
+
+The cities must be yours, each one only once in `jobs`, and have a workshop. `target` can be at most the workshop's level, and never more than 25. An unknown unit lists the ones the workshop can upgrade:
+`jobs[0].upgrades[0].unitId 999 cannot be upgraded in the workshop of Alpha. Units: 303 = Hoplite, 308 = Steam Giant, ..., 210 = Ram Ship`
+
+When every upgrade has already reached its target, the task does not start:
+`every upgrade is already at its target level`
+
+When the gold or crystal for the next level is missing, that city stops and sends a Telegram/Discord message.
+
+```bash
+# hoplites' attack to level 7 in city 1111
+ikabot --task=UpgradeUnits --config='{"jobs": [{"city_id": 1111, "upgrades": [{"unitId": 303, "upgradeType": "offensive", "target": 7}]}]}'
+# hoplites' attack and armour in one city, ram ships' attack in another
+ikabot --task=UpgradeUnits --config='{"jobs": [{"city_id": 1111, "upgrades": [{"unitId": 303, "upgradeType": "offensive", "target": 7}, {"unitId": 303, "upgradeType": "defensive", "target": 6}]}, {"city_id": 2222, "upgrades": [{"unitId": 210, "upgradeType": "offensive", "target": 4}]}]}'
+```
+
+Status: `Alpha: upgrading Hoplite (Damage) 5→6, target 7`, `Alpha: Upgrade in progress (~357m)...`, and at the end `Alpha: all workshop upgrades completed @2026-11-14_18-22-05`.
 
 ## webServer
 
